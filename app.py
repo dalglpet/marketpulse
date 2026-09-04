@@ -2068,8 +2068,13 @@ def clean_narrative_md(
             continue
         if para.startswith("VERIFIED MARKET DATA"):
             continue
-        cleaned = _clean_sentences(para)
-        if not cleaned or _looks_like_instruction(cleaned):
+        cleaned_lines = []
+        for line in para.split("\n"):
+            cleaned_line = _clean_sentences(line)
+            if cleaned_line and not _looks_like_instruction(cleaned_line):
+                cleaned_lines.append(cleaned_line)
+        cleaned = "\n".join(cleaned_lines)
+        if not cleaned:
             continue
         cleaned_paras.append(cleaned)
 
@@ -2765,6 +2770,7 @@ def run_section(section: dict, tab_api_data: dict) -> dict:
     narrative_md = clean_narrative_md(
         narrative_md, section, section_api or api_context or None,
     )
+    log.info(f"[{sid}] RAW MARKDOWN:\n{narrative_md}")
     narrative_html = markdown.markdown(
         narrative_md, extensions=["extra", "sane_lists"],
     ) if narrative_md.strip() else ""
