@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Market Pulse</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark"></span>
+    <h1>Market Pulse</h1>
+  </div>
+  <div class="tagline">Plain English market briefings, generated locally</div>
+</header>
+
+<nav class="tabs" role="tablist">
+  {% for slug, label in tabs %}
+  <button class="tab {% if loop.first %}active{% endif %}" data-tab="{{ slug }}" role="tab">
+    {{ label }}
+  </button>
+  {% endfor %}
+</nav>
+
+<main>
+  {% for slug, label in tabs %}
+  <section class="panel {% if loop.first %}active{% endif %}" data-panel="{{ slug }}">
+    <div class="panel-header">
+      <div>
+        <h2>{{ label }}</h2>
+        <div class="meta" id="meta-{{ slug }}"></div>
+      </div>
+      <div class="actions">
+        <button class="btn primary" data-action="generate" data-tab="{{ slug }}">Generate Summary</button>
+        <button class="btn ghost" data-action="refresh" data-tab="{{ slug }}" hidden>Refresh</button>
+      </div>
+    </div>
+
+    <div class="status" id="status-{{ slug }}"></div>
+
+    <div class="panel-layout{% if slug not in watchlist_tabs %} panel-layout--full{% endif %}">
+      <div class="panel-main">
+        <div class="sections" id="sections-{{ slug }}"></div>
+      </div>
+
+      {% if slug in watchlist_tabs %}
+      <aside class="watchlist" id="watchlist-{{ slug }}" aria-label="Top movers">
+        <h3 class="watchlist-title">
+          {% if slug == 'stocks' %}Top Stocks{% else %}Top Crypto{% endif %}
+        </h3>
+        <div class="watchlist-items" id="watchlist-items-{{ slug }}">
+          <div class="watchlist-placeholder">Prices load when you generate</div>
+        </div>
+      </aside>
+      {% endif %}
+    </div>
+  </section>
+  {% endfor %}
+</main>
+
+<footer class="footer">
+  <span>Running locally on Ollama and SearXNG. Summaries are generated on your machine.</span>
+</footer>
+
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
