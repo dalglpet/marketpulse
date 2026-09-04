@@ -1139,6 +1139,14 @@ def normalize_markdown_lists(md: str) -> str:
         r"\n- \1",
         md,
     )
+    # Catch-all: any "**Label:**" not already at the start of a line means the
+    # model ran it straight into the previous bullet with no clean separator
+    # at all (no period, no dash). Force a new bullet regardless.
+    md = re.sub(
+        rf"(?<=\S)(?<!- )\s+({_BOLD_LABEL})",
+        r"\n- \1",
+        md,
+    )
     # Standalone "**Label:**" lines → dash bullets.
     md = re.sub(
         rf"(?m)^({_BOLD_LABEL})\s+",
