@@ -1,4 +1,7 @@
 venv/
-__pychache__/
+__pycache__/
 *.pyc
 .cache/
+data/
+.DS_Store
+HANDOFF.md
