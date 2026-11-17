@@ -1,95 +1,35 @@
 """
-Local market data API powered by yfinance.
+Optional standalone market-data API.
 
-Run alongside Market Pulse:
+Market Pulse no longer needs this server: app.py now reads Yahoo Finance
+directly through market_data.py, so `python app.py` is the only command you
+have to run.
+
+This file is kept for anyone who wants the same verified quotes as a small
+JSON API for other projects:
+
     uvicorn market_api:app --port 8000
 
-Yahoo Finance tickers:
-    Indices:  ^GSPC (S&P 500), ^DJI (Dow), ^IXIC (Nasdaq), ^VIX
-    Crypto:   BTC-USD, ETH-USD
-    Stocks:   AAPL, MSFT, TSLA, etc.
+    GET /quote/AAPL
+    GET /quotes?tickers=^GSPC,^DJI,BTC-USD
+    GET /history/AAPL?range=1m
+    GET /health
 """
 
-import logging
-import time
-
-import yfinance as yf
 from fastapi import FastAPI, HTTPException
-from yfinance.data import YfData
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
-log = logging.getLogger(__name__)
+import market_data as md
 
-# Yahoo blocks the default yfinance user agent on some endpoints.
-YfData.user_agent_headers = {
-    "User-Agent": (
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
-    )
-}
-
-app = FastAPI(title="Market Data API")
-
-QUOTE_DELAY_SEC = 0.75
-MAX_RETRIES = 3
-RETRY_BACKOFF_SEC = 2.0
+app = FastAPI(title="Market Pulse data API", docs_url=None, redoc_url=None)
 
 
-def _scalar(val):
-    """Extract a float from a scalar or single-element Series."""
-    if hasattr(val, "item"):
-        return val.item()
-    return float(val)
-
-
-def _quote_from_download(ticker: str) -> dict:
-    """Fetch quote via yf.download (more reliable than Ticker.fast_info)."""
-    hist = yf.download(ticker, period="5d", progress=False, auto_adjust=True)
-    if hist.empty:
-        raise ValueError(f"No price data for {ticker}")
-
-    latest = hist.iloc[-1]
-    price = _scalar(latest["Close"])
-    prev = _scalar(hist.iloc[-2]["Close"]) if len(hist) >= 2 else None
-
-    change = round(price - prev, 2) if prev else None
-    change_pct = round((price - prev) / prev * 100, 2) if prev else None
-
-    return {
-        "symbol": ticker.upper(),
-        "price": round(price, 2),
-        "previous_close": round(prev, 2) if prev else None,
-        "change": change,
-        "change_pct": change_pct,
-        "open": round(_scalar(latest["Open"]), 2),
-        "day_high": round(_scalar(latest["High"]), 2),
-        "day_low": round(_scalar(latest["Low"]), 2),
-        "volume": int(_scalar(latest["Volume"])),
-        "market_cap": None,
-    }
-
-
-def _build_quote_with_retry(ticker: str) -> dict:
-    """Retry quote fetch to ride out transient Yahoo rate limits."""
-    last_err = None
-    for attempt in range(MAX_RETRIES):
-        try:
-            return _quote_from_download(ticker)
-        except Exception as e:
-            last_err = e
-            if attempt < MAX_RETRIES - 1:
-                wait = RETRY_BACKOFF_SEC * (attempt + 1)
-                log.warning(
-                    f"{ticker}: attempt {attempt + 1}/{MAX_RETRIES} failed ({e}), "
-                    f"retrying in {wait}s"
-                )
-                time.sleep(wait)
-    raise last_err
+def _clean(tickers: list[str]) -> list[str]:
+    symbols = [md.normalize_symbol(t) for t in tickers]
+    return [s for s in symbols if s][: md.MAX_SYMBOLS_PER_REQUEST]
 
 
 @app.get("/")
 def root():
-    """Landing page for browsers — the Market Pulse UI runs on port 5000."""
     return {
         "service": "Market Pulse data API",
         "status": "running",
@@ -98,49 +38,49 @@ def root():
             "health": "/health",
             "quote": "/quote/{ticker}",
             "quotes": "/quotes?tickers=^GSPC,^DJI,AAPL",
+            "history": "/history/{ticker}?range=1d|1w|1m|6m|1y|5y",
         },
     }
 
 
-@app.get("/quote/{ticker:path}")
+@app.get("/quote/{ticker}")
 def quote(ticker: str):
-    """Single ticker quote. Example: /quote/AAPL or /quote/^GSPC"""
-    try:
-        return _build_quote_with_retry(ticker)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    symbols = _clean([ticker])
+    if not symbols:
+        raise HTTPException(status_code=400, detail="Invalid ticker symbol")
+    data = md.get_quotes(symbols).get(symbols[0])
+    if not data:
+        raise HTTPException(status_code=404, detail="No data for that ticker")
+    return data
 
 
 @app.get("/quotes")
 def quotes(tickers: str):
-    """Bulk quotes. Example: /quotes?tickers=^GSPC,^DJI,^IXIC,^VIX,BTC-USD
+    symbols = _clean(tickers.split(","))
+    if not symbols:
+        raise HTTPException(status_code=400, detail="No valid ticker symbols")
+    return md.get_quotes(symbols)
 
-    Returns a dict keyed by uppercase symbol. Failed tickers
-    get an "error" field instead of price data.
-    """
-    results = {}
-    ticker_list = [t.strip() for t in tickers.split(",") if t.strip()]
 
-    for i, t in enumerate(ticker_list):
-        if i > 0:
-            time.sleep(QUOTE_DELAY_SEC)
-        try:
-            results[t.upper()] = _build_quote_with_retry(t)
-            log.info(f"{t}: price={results[t.upper()]['price']}")
-        except Exception as e:
-            log.error(f"{t}: {e}")
-            results[t.upper()] = {"symbol": t.upper(), "error": str(e)}
-    return results
+@app.get("/history/{ticker}")
+def history(ticker: str, range: str = "1m"):
+    symbols = _clean([ticker])
+    if not symbols or range not in md.HISTORY_RANGES:
+        raise HTTPException(status_code=400, detail="Invalid ticker or range")
+    data = md.get_history(symbols[0], range)
+    if not data:
+        raise HTTPException(status_code=404, detail="No history for that ticker")
+    return data
 
 
 @app.get("/health")
 def health():
-    """Quick check that yfinance can reach Yahoo."""
-    try:
-        hist = yf.download("AAPL", period="2d", progress=False)
-        if hist.empty:
-            return {"status": "error", "detail": "download returned no rows"}
-        price = _scalar(hist["Close"].iloc[-1])
-        return {"status": "ok", "test_ticker": "AAPL", "test_price": price}
-    except Exception as e:
-        return {"status": "error", "detail": str(e)}
+    data = md.get_quotes(["AAPL"]).get("AAPL")
+    if not data:
+        return {"status": "error", "detail": "Yahoo Finance returned no data"}
+    return {
+        "status": "ok",
+        "test_ticker": "AAPL",
+        "test_price": data["price"],
+        "stale": data["stale"],
+    }

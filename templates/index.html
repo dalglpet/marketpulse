@@ -3,13 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
 <title>Market Pulse</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<link rel="stylesheet" href="{{ static('style.css') }}">
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to content</a>
 
 <header class="topbar">
   <div class="brand">
@@ -22,69 +25,114 @@
     </span>
     <div class="brand-text">
       <h1>Market Pulse</h1>
-      <div class="tagline">// plain-english market briefings — generated locally</div>
+      <div class="tagline">// plain-english market briefings, written on your machine</div>
     </div>
   </div>
-  <div class="live-chip"><span class="live-dot" aria-hidden="true"></span>LOCAL · OLLAMA + SEARXNG</div>
+
+  <div class="topbar-right">
+    <span class="chip" id="market-chip" data-state="closed">
+      <span class="dot" aria-hidden="true"></span><span>US market</span>
+    </span>
+    <div class="status-wrap">
+      <button type="button" class="chip chip-button" id="status-chip" data-state="warn"
+              aria-haspopup="true" aria-expanded="false" aria-controls="status-popover">
+        <span class="dot" aria-hidden="true"></span>Checking services&hellip;
+      </button>
+      <div class="popover" id="status-popover" hidden>
+        <div class="popover-title">What Market Pulse is using</div>
+        <ul class="status-list" id="status-list"></ul>
+        <label class="field">
+          <span class="field-label">AI model that writes the briefings</span>
+          <select class="select" id="model-select" aria-label="AI model"></select>
+        </label>
+        <p class="popover-note">Everything runs locally. Prices come from Yahoo Finance and Kalshi; news is searched through your own SearXNG.</p>
+        <button type="button" class="btn ghost small" id="status-recheck">Check again</button>
+      </div>
+    </div>
+    <button type="button" class="icon-btn" id="help-btn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts">?</button>
+  </div>
 </header>
 
-<div class="pulse-divider" aria-hidden="true">
-  <svg viewBox="0 0 600 32" preserveAspectRatio="none">
-    <g class="pulse-track">
+<div class="tape" aria-label="Live prices. Click any item for its chart.">
+  <div class="tape-track" id="tape-track"></div>
+</div>
+
+<div class="pulse-divider" id="pulse" data-tone="ok" tabindex="0" aria-label="Market heartbeat. It speeds up when the VIX fear gauge is higher.">
+  <svg viewBox="0 0 600 32" preserveAspectRatio="none" aria-hidden="true">
+    <g class="pulse-track" id="pulse-track">
       <path class="pulse-path" d="M0,16 L44,16 L54,16 L60,4 L68,28 L76,10 L84,16 L120,16 L164,16 L174,16 L180,4 L188,28 L196,10 L204,16 L240,16 L284,16 L294,16 L300,4 L308,28 L316,10 L324,16 L360,16 L404,16 L414,16 L420,4 L428,28 L436,10 L444,16 L480,16 L524,16 L534,16 L540,4 L548,28 L556,10 L564,16 L600,16"/>
       <path class="pulse-path" d="M0,16 L44,16 L54,16 L60,4 L68,28 L76,10 L84,16 L120,16 L164,16 L174,16 L180,4 L188,28 L196,10 L204,16 L240,16 L284,16 L294,16 L300,4 L308,28 L316,10 L324,16 L360,16 L404,16 L414,16 L420,4 L428,28 L436,10 L444,16 L480,16 L524,16 L534,16 L540,4 L548,28 L556,10 L564,16 L600,16" transform="translate(600,0)"/>
     </g>
   </svg>
+  <span class="pulse-label" id="pulse-label"></span>
 </div>
 
-<nav class="tabs" role="tablist">
+<nav class="tabs" role="tablist" aria-label="Markets">
   {% for slug, label in tabs %}
-  <button class="tab {% if loop.first %}active{% endif %}" data-tab="{{ slug }}" role="tab">
-    <span class="tab-bracket">[</span>{{ label }}<span class="tab-bracket">]</span>
+  <button class="tab {% if loop.first %}active{% endif %}" data-tab="{{ slug }}" role="tab"
+          aria-selected="{{ 'true' if loop.first else 'false' }}" aria-controls="panel-{{ slug }}"
+          id="tab-{{ slug }}">
+    <span class="tab-bracket" aria-hidden="true">[</span>{{ label }}<span class="tab-bracket" aria-hidden="true">]</span>
+    <kbd class="tab-key" aria-hidden="true">{{ loop.index }}</kbd>
   </button>
   {% endfor %}
 </nav>
 
-<main>
+<main id="main">
   {% for slug, label in tabs %}
-  <section class="panel {% if loop.first %}active{% endif %}" data-panel="{{ slug }}">
+  <section class="panel {% if loop.first %}active{% endif %}" data-panel="{{ slug }}"
+           id="panel-{{ slug }}" role="tabpanel" aria-labelledby="tab-{{ slug }}">
+
     <div class="panel-header">
       <div>
-        <h2><span class="prompt-mark" aria-hidden="true">&gt;</span> {{ label }}</h2>
+        <h2><span class="prompt-mark" aria-hidden="true">&gt;</span>
+          {% if slug == 'kalshi' %}Kalshi Prediction Markets{% else %}{{ label }}{% endif %}</h2>
+        <div class="meta" id="data-meta-{{ slug }}"></div>
+      </div>
+    </div>
+
+    <div class="board" id="board-{{ slug }}"></div>
+
+    <div class="briefing-head">
+      <div>
+        <h2 class="briefing-title"><span class="prompt-mark" aria-hidden="true">&gt;</span> The briefing</h2>
         <div class="meta" id="meta-{{ slug }}"></div>
       </div>
       <div class="actions">
-        <button class="btn primary" data-action="generate" data-tab="{{ slug }}">Generate summary</button>
-        <button class="btn ghost" data-action="refresh" data-tab="{{ slug }}" hidden>Refresh</button>
-      </div>
-    </div>
-
-    <div class="status" id="status-{{ slug }}"></div>
-
-    <div class="panel-layout{% if slug not in watchlist_tabs %} panel-layout--full{% endif %}">
-      <div class="panel-main">
-        <div class="sections" id="sections-{{ slug }}"></div>
-      </div>
-
-      {% if slug in watchlist_tabs %}
-      <aside class="watchlist" id="watchlist-{{ slug }}" aria-label="Top movers">
-        <h3 class="watchlist-title">
-          {% if slug == 'stocks' %}Ticker board — equities{% else %}Ticker board — crypto{% endif %}
-        </h3>
-        <div class="watchlist-items" id="watchlist-items-{{ slug }}">
-          <div class="watchlist-placeholder">Prices load when you generate</div>
+        <div class="field-inline">
+          <span class="field-label" id="depth-label-{{ slug }}">Detail</span>
+          <div class="segmented" role="group" aria-labelledby="depth-label-{{ slug }}" data-depth-for="{{ slug }}"></div>
         </div>
-      </aside>
-      {% endif %}
+        <button type="button" class="btn primary" data-action="generate" data-tab="{{ slug }}">Generate briefing</button>
+      </div>
     </div>
+
+    <div class="sections" id="sections-{{ slug }}"></div>
+    <div class="ask" id="ask-{{ slug }}"></div>
   </section>
   {% endfor %}
 </main>
 
 <footer class="footer">
-  <span>// running locally on Ollama and SearXNG — summaries are generated on your machine, nothing leaves it</span>
+  <p>// Summaries are written by an AI model running on your own computer and checked against verified data. They are educational, not investment advice.</p>
+  <p>// Prices: Yahoo Finance (stocks delayed about 15 minutes). Odds: Kalshi. News: your local SearXNG.</p>
 </footer>
 
-<script src="{{ url_for('static', filename='app.js') }}"></script>
+<dialog class="dialog" id="help-dialog" aria-labelledby="help-title">
+  <h2 id="help-title">Keyboard shortcuts</h2>
+  <dl class="shortcuts">
+    <div><dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Switch between Stocks, Crypto and Kalshi</dd></div>
+    <div><dt><kbd>G</kbd></dt><dd>Generate the briefing for this tab</dd></div>
+    <div><dt><kbd>R</kbd></dt><dd>Rewrite the briefing from scratch</dd></div>
+    <div><dt><kbd>/</kbd></dt><dd>Jump to the Ask box</dd></div>
+    <div><dt><kbd>Esc</kbd></dt><dd>Close a chart or pop-up</dd></div>
+    <div><dt><kbd>&larr;</kbd> <kbd>&rarr;</kbd></dt><dd>Read values along an open chart</dd></div>
+  </dl>
+  <p class="dialog-note">Tip: click almost anything with a number on it to open its chart. Underlined words show a plain-English definition.</p>
+  <button type="button" class="btn primary" id="help-close">Got it</button>
+</dialog>
+
+<script type="application/json" id="config">{{ config|tojson }}</script>
+<script type="module" src="{{ static('js/main.js') }}"></script>
 </body>
 </html>

@@ -1,0 +1,16 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "market-pulse",
+      "runtimeExecutable": "./venv/bin/python",
+      "runtimeArgs": ["app.py"],
+      "port": 5000
+    },
+    {
+      "name": "market-pulse-attach",
+      "url": "http://localhost:5000",
+      "port": 5000
+    }
+  ]
+}
