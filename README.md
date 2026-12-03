@@ -1,8 +1,17 @@
 # Market Pulse
 
+Built by Peter Dalgleish, Oregon State University Computer Science, Class of 2028, cybersecurity focus.
+
 A locally-run, dark-mode dashboard that explains today's stock market, cryptocurrency, and Kalshi prediction markets in plain English, built for someone new to investing.
 
 Everything runs on your own machine: no API keys, no accounts, no paid tiers. A local AI model writes the explanations, and every number it writes is checked against verified market data before you see it.
+
+<!-- Add a screenshot at docs/screenshot.png, then uncomment the line below. -->
+<!-- ![Market Pulse dashboard](docs/screenshot.png) -->
+
+## Why it matters for cybersecurity
+
+Market Pulse is a security project as much as a finance project. The local model has no tools, news text is treated as fenced and untrusted data, and an independent fact checker verifies every number and direction in what the model writes. The app also defends its local port with a host allow list, same origin checks, a strict Content Security Policy, safe article fetching that blocks server side request forgery, and input validation and rate limits on every endpoint. See Security below for the full list.
 
 ## What you get
 
@@ -83,8 +92,8 @@ Restart the container, then check `http://127.0.0.1:8080/search?q=test&format=js
 ## Setup
 
 ```bash
-git clone <your-repo-url>
-cd market_pulse
+git clone https://github.com/dalglpet/marketpulse.git
+cd marketpulse
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
@@ -153,7 +162,7 @@ Fonts are loaded from Google Fonts; that is the only third-party request the pag
 ## File structure
 
 ```
-market_pulse/
+marketpulse/
 ├── app.py            # Flask routes (start here)
 ├── config.py         # Settings
 ├── market_data.py    # Yahoo Finance: quotes, history, symbol search, market hours
