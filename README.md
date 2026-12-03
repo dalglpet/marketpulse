@@ -6,8 +6,7 @@ A locally-run, dark-mode dashboard that explains today's stock market, cryptocur
 
 Everything runs on your own machine: no API keys, no accounts, no paid tiers. A local AI model writes the explanations, and every number it writes is checked against verified market data before you see it.
 
-<!-- Add a screenshot at docs/screenshot.png, then uncomment the line below. -->
-<!-- ![Market Pulse dashboard](docs/screenshot.png) -->
+![Market Pulse dashboard](docs/numbers.png)
 
 ## Why it matters for cybersecurity
 
@@ -30,6 +29,8 @@ Market Pulse is a security project as much as a finance project. The local model
 **The briefing** (written by your local model)
 
 Each tab has a briefing made of cards that are written one at a time while you watch. Every card has a headline, a summary, key points that each explain *why it matters*, a "bottom line", the data it is based on, and links to the news articles that were read. Finance terms are underlined; hover or tap for a hand-written definition.
+
+![Market Pulse dashboard](docs/briefing.png)
 
 | Tab | Sections |
 |---|---|
